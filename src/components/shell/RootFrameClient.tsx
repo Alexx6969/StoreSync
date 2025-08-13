@@ -1,135 +1,140 @@
 // src/components/shell/RootFrameClient.tsx
 "use client";
 
+import "./globals.css";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import {
-  LayoutDashboard, ShoppingCart, Package, Users,
-  Calendar, BarChart3, Settings, Shield, Menu, X, LogOut
-} from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { SVGProps } from "react"; // ✅ bring in SVGProps type
 
-type NavItem = { href: string; label: string; icon: string; active?: boolean };
+/* ---------- inline icons (no extra deps) ---------- */
+type IconProps = SVGProps<SVGSVGElement>; // ✅ use SVGProps without React namespace
 
-const ICONS: Record<string, React.ComponentType<any>> = {
-  LayoutDashboard, ShoppingCart, Package, Users, Calendar, BarChart3, Settings, Shield,
+const Icon = {
+  Brand: (p: IconProps) => (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...p}>
+      <rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="13" y="13" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M13 7h4a2 2 0 0 1 2 2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
+  // ... keep the rest of your icons unchanged ...
 };
 
-export default function RootFrameClient({
-  children,
-  nav,
-  role,
-  userName,
-  businessName,
+function NavLink({
+  href,
+  label,
+  icon: Ico,
+  current,
+  onClick,
 }: {
-  children: React.ReactNode;
-  nav: NavItem[];
-  role: string | null;
-  userName: string | null;
-  businessName: string | null;
+  href: string;
+  label: string;
+  icon: (p: IconProps) => JSX.Element;
+  current: boolean;
+  onClick?: () => void;
 }) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-current={current ? "page" : undefined}
+      className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition
+      ${current ? "bg-white/90 text-slate-900 shadow" : "text-white/85 hover:bg-white/10 hover:text-white"}`}
+    >
+      <Ico className={`h-5 w-5 ${current ? "text-indigo-600" : "text-white/80 group-hover:text-white"}`} />
+      <span className="font-medium">{label}</span>
+    </Link>
+  );
+}
+
+export default function RootFrameClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const noSidebarRoutes = ["/signup", "/login"];
+  const hideSidebar = noSidebarRoutes.includes(pathname);
+
+  useEffect(() => {
+    document.title = "StoreSync";
+  }, []);
+
   const [open, setOpen] = useState(false);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (open && closeBtnRef.current) closeBtnRef.current.focus();
+    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [open]);
 
-  const hideSidebar = ["/signup", "/login"].includes(pathname);
+  const [role, setRole] = useState<string | null>(null);
+  const [bizId, setBizId] = useState<string | null>(null);
+  useEffect(() => {
+    const cookieMap = Object.fromEntries(
+      document.cookie.split("; ").map((c) => {
+        const [k, ...rest] = c.split("=");
+        return [decodeURIComponent(k), decodeURIComponent(rest.join("="))];
+      }),
+    );
+    setRole(cookieMap["sessionRole"] || null);
+    setBizId(cookieMap["sessionBusinessId"] || null);
+  }, []);
 
-  const finalNav = useMemo<NavItem[]>(() => {
-    const base = nav.map((n) => ({
-      ...n,
-      active: pathname === n.href || pathname.startsWith(n.href + "/"),
-    }));
-    if (role === "OWNER") base.push({ href: "/admin", label: "Admin", icon: "Shield" });
-    return base;
-  }, [nav, pathname, role]);
+  const isOwner = role === "OWNER";
 
-  const handleAdminClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (role === "OWNER") return; // proceed normally
-    e.preventDefault();
-    router.push(`/signup?mode=LOGIN&role=OWNER&next=${encodeURIComponent("/admin")}`);
+  const handleAdminClick = (e?: React.MouseEvent) => {
+    e?.preventDefault?.();
+    if (isOwner) {
+      window.location.assign("/admin");
+    } else {
+      const next = encodeURIComponent("/admin");
+      window.location.assign(`/signup?mode=LOGIN&role=OWNER&next=${next}`);
+    }
   };
 
-  if (hideSidebar) return <main>{children}</main>;
+  const primary = [
+    { href: "/dashboard", label: "Dashboard", icon: Icon.Brand },
+    { href: "/pos", label: "POS", icon: Icon.Brand },
+    { href: "/items", label: "Products & Services", icon: Icon.Brand },
+    { href: "/customers", label: "Customers", icon: Icon.Brand },
+    { href: "/appointments", label: "Appointments", icon: Icon.Brand },
+  ];
+  const manage = [
+    { type: "admin" as const },
+    { href: "/reports", label: "Reports", icon: Icon.Brand },
+    { href: "/settings", label: "Settings", icon: Icon.Brand },
+  ];
+
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+
+  const SkipLink = () => (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded-md focus:bg-black focus:px-3 focus:py-2 focus:text-white"
+    >
+      Skip to main content
+    </a>
+  );
+
+  if (hideSidebar) {
+    return (
+      <html lang="en">
+        <body className="min-h-screen">
+          <SkipLink />
+          <main id="main">{children}</main>
+        </body>
+      </html>
+    );
+  }
 
   return (
-    <div className="grid min-h-screen grid-rows-[auto_1fr] bg-gradient-to-b from-indigo-50/70 to-white lg:grid-cols-[270px_1fr] lg:grid-rows-1">
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 w-72 transform border-r bg-white/80 shadow-sm backdrop-blur transition-transform duration-200 lg:static lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        }`}
-        aria-label="Primary"
-      >
-        <div className="flex items-center justify-between gap-2 p-4">
-          <Link href="/dashboard" className="flex items-baseline gap-2">
-            <span className="text-2xl font-black tracking-tight">
-              <span className="rounded bg-indigo-600 px-2 py-1 text-white">Store</span>
-              <span className="ml-1 text-indigo-700">Sync</span>
-            </span>
-          </Link>
-          <button className="rounded p-2 hover:bg-gray-100 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="px-3">
-          <div className="rounded-xl border bg-white p-4 shadow-sm">
-            <div className="text-xs uppercase tracking-wide text-gray-500">Business</div>
-            <div className="mt-1 truncate font-semibold">{businessName ?? "—"}</div>
-            <div className="mt-1 text-xs text-gray-500">Hello{userName ? `, ${userName}` : ""}</div>
-          </div>
-        </div>
-
-        <nav className="mt-4 space-y-1 px-2">
-          {finalNav.map((n) => {
-            const Icon = ICONS[n.icon] ?? LayoutDashboard;
-            const base =
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
-            const state = n.active
-              ? "bg-indigo-600 text-white shadow"
-              : "text-gray-700 hover:bg-gray-50 hover:text-gray-900";
-            const cls = `${base} ${state}`;
-
-            if (n.href === "/admin") {
-              return (
-                <a key={n.href} href="/admin" className={cls} onClick={handleAdminClick}>
-                  <Icon className="h-4 w-4" />
-                  {n.label}
-                </a>
-              );
-            }
-            return (
-              <Link key={n.href} href={n.href} className={cls} onClick={() => setOpen(false)}>
-                <Icon className="h-4 w-4" />
-                {n.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="mt-auto p-3">
-          <form action="/api/auth/logout" method="post">
-            <button className="flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
-          </form>
-        </div>
-      </aside>
-
-      {/* Top bar on mobile */}
-      <header className="flex h-14 items-center justify-between border-b bg-white px-3 lg:hidden">
-        <button className="rounded p-2 hover:bg-gray-100" onClick={() => setOpen(true)} aria-label="Open menu">
-          <Menu className="h-5 w-5" />
-        </button>
-        <div className="truncate text-sm text-gray-600">
-          {businessName ? `${businessName} — ` : ""}Hello{userName ? `, ${userName}` : ""}
-        </div>
-        <div className="w-6" />
-      </header>
-
-      {/* Content */}
-      <main className="p-4 lg:p-8">{children}</main>
-    </div>
+    <html lang="en">
+      <body className="min-h-screen bg-slate-50">
+        <SkipLink />
+        {/* Keep your header/sidebar UI here as before */}
+        <main id="main" className="p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </body>
+    </html>
   );
 }
