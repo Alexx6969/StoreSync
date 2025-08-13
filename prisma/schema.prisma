@@ -1,0 +1,154 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // dev DB (ensure .env has: DATABASE_URL="file:./dev.db")
+  url      = env("DATABASE_URL")
+}
+
+/**
+ * ---------- Enums ----------
+ */
+enum Role {
+  OWNER
+  EMPLOYEE
+}
+
+enum ItemType {
+  PRODUCT
+  SERVICE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  PAYPAL
+}
+
+/**
+ * ---------- Models ----------
+ */
+model Business {
+  id   String @id @default(cuid())
+  name String
+
+  // Owner <-> Business (1:1)
+  ownerId String @unique
+  owner   User   @relation("OwnerBusiness", fields: [ownerId], references: [id])
+
+  // Employees <-> Business (many:1)
+  employees User[] @relation("BusinessEmployees")
+
+  // Join & magic links
+  joinCode       String @unique @default(cuid())
+  ownerPortalKey String @unique @default(cuid())
+
+  // Relations
+  items        Item[]
+  transactions Transaction[]
+  appointments Appointment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id       String @id @default(cuid())
+  email    String @unique
+  password String
+  name     String
+  role     Role
+
+  // employee side
+  businessId String?
+  business   Business? @relation("BusinessEmployees", fields: [businessId], references: [id])
+
+  // owner side
+  ownedBusiness Business? @relation("OwnerBusiness")
+
+  // activity
+  transactions Transaction[] @relation("UserTransactions")
+  appointments Appointment[] @relation("UserAppointments")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Item {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+
+  name       String
+  type       ItemType
+  priceCents Int
+  stockQty   Int?
+  lowStockAt Int?
+  active     Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactionItems TransactionItem[]
+
+  @@index([businessId, name])
+}
+
+model Transaction {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+
+  userId String?
+  user   User?   @relation("UserTransactions", fields: [userId], references: [id])
+
+  subtotalCents Int
+  taxCents      Int
+  discountCents Int
+  totalCents    Int
+  occurredAt    DateTime @default(now())
+
+  items    TransactionItem[]
+  payments Payment[]
+
+  @@index([businessId, occurredAt])
+}
+
+model TransactionItem {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+
+  itemId String?
+  item   Item?   @relation(fields: [itemId], references: [id])
+
+  nameSnapshot   String
+  unitPriceCents Int
+  quantity       Int
+  lineTotalCents Int
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  transactionId String
+  transaction   Transaction   @relation(fields: [transactionId], references: [id])
+  method        PaymentMethod
+  amountCents   Int
+}
+
+model Appointment {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+
+  customerId String?
+  startsAt   DateTime
+  endsAt     DateTime?
+
+  assignedToId String?
+  assignedTo   User?   @relation("UserAppointments", fields: [assignedToId], references: [id])
+
+  @@index([businessId, startsAt])
+}
