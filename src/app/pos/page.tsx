@@ -9,7 +9,7 @@ function money(cents: number) {
 }
 
 export default async function POSPage() {
-  const jar = cookies(); // ✅ not async
+  const jar = cookies(); // ✅ NOT async
   const businessId = jar.get("sessionBusinessId")?.value;
   const userId = jar.get("sessionUserId")?.value || null;
 
@@ -24,10 +24,10 @@ export default async function POSPage() {
     }),
   ]);
 
-  // Server Action to ring a sale for one item
+  // Server Action to ring a single line sale
   async function ring(formData: FormData) {
     "use server";
-    const jar = cookies(); // ✅ not async
+    const jar = cookies(); // ✅ NOT async
     const businessId = jar.get("sessionBusinessId")?.value;
     const userId = jar.get("sessionUserId")?.value || null;
     if (!businessId) redirect("/signup?mode=LOGIN");
